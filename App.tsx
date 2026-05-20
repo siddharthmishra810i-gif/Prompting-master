@@ -128,7 +128,16 @@ const App: React.FC = () => {
   const [analyzing, setAnalyzing] = useState(false);
   const [mentorResult, setMentorResult] = useState<PromptAnalysis | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<Category | 'All'>('All');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [achievement, setAchievement] = useState<string | null>(null);
+  const [isTagFilterOpen, setIsTagFilterOpen] = useState(false);
+
+  // Derive unique tags
+  const allTags = useMemo(() => {
+    const tags = new Set<string>();
+    prompts.forEach(p => p.tags.forEach(t => tags.add(t)));
+    return Array.from(tags).sort();
+  }, [prompts]);
 
   // Season Detection with Manual Override
   const currentSeason = useMemo((): Season => {
@@ -198,8 +207,14 @@ const App: React.FC = () => {
       list = list.filter(p => now - p.createdAt < 7 * 24 * 60 * 60 * 1000).sort((a, b) => b.hearts - a.hearts);
     }
 
-    return selectedCategory === 'All' ? list : list.filter(p => p.category === selectedCategory);
-  }, [prompts, selectedCategory, activeView, timeFilter]);
+    let filtered = selectedCategory === 'All' ? list : list.filter(p => p.category === selectedCategory);
+    
+    if (selectedTags.length > 0) {
+      filtered = filtered.filter(p => selectedTags.some(tag => p.tags.includes(tag)));
+    }
+    
+    return filtered;
+  }, [prompts, selectedCategory, selectedTags, activeView, timeFilter]);
 
   const seasonalIcon = {
     spring: <Flower className="w-5 h-5 text-rose-300" />,
@@ -340,8 +355,77 @@ const App: React.FC = () => {
       )}
 
       <main className="max-w-7xl mx-auto px-6 space-y-12">
+        {/* Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-6 pb-4 border-b border-stone-200/50">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 p-1 bg-stone-100/50 aura-glass rounded-2xl border-white/60">
+              <button 
+                onClick={() => setSelectedCategory('All')}
+                className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${selectedCategory === 'All' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
+              >
+                All Regions
+              </button>
+              {Object.values(Category).map(cat => (
+                <button 
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${selectedCategory === cat ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400 hover:text-stone-600'}`}
+                >
+                  {cat.split(' ')[0]}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <button 
+                onClick={() => setIsTagFilterOpen(!isTagFilterOpen)}
+                className={`flex items-center gap-2 px-5 py-3 rounded-2xl border transition-all text-[10px] font-bold uppercase tracking-widest ${selectedTags.length > 0 ? 'bg-indigo-50 border-indigo-100 text-indigo-600' : 'bg-white border-stone-100 text-stone-500 hover:bg-stone-50'}`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                Tags {selectedTags.length > 0 && `(${selectedTags.length})`}
+              </button>
+
+              {isTagFilterOpen && (
+                <>
+                  <div className="fixed inset-0 z-[100]" onClick={() => setIsTagFilterOpen(false)} />
+                  <div className="absolute top-14 left-0 w-64 p-5 aura-glass rounded-[2rem] border-white shadow-2xl z-[101] animate-in fade-in zoom-in-95 duration-200">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">Select Tags</span>
+                      {selectedTags.length > 0 && (
+                        <button onClick={() => setSelectedTags([])} className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 uppercase">Clear</button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto no-scrollbar">
+                      {allTags.map(tag => {
+                        const isSelected = selectedTags.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            onClick={() => {
+                              setSelectedTags(prev => 
+                                isSelected ? prev.filter(t => t !== tag) : [...prev, tag]
+                              );
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-[10px] font-medium transition-all border ${isSelected ? 'bg-indigo-500 border-indigo-400 text-white shadow-md shadow-indigo-200' : 'bg-white border-stone-100 text-stone-500 hover:border-indigo-200'}`}
+                          >
+                            #{tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+             <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{filteredPrompts.length} Seeds Found</span>
+          </div>
+        </div>
+
         {activeView === 'Board' ? (
-          <BoardView prompts={prompts} onMovePrompt={handleMovePrompt} onOpenPrompt={setSelectedPrompt} />
+          <BoardView prompts={filteredPrompts} onMovePrompt={handleMovePrompt} onOpenPrompt={setSelectedPrompt} />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
             {filteredPrompts.map((p, idx) => (
